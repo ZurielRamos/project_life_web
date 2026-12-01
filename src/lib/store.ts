@@ -28,6 +28,8 @@ export interface StoreConfig {
   address: string | null;
   socialLinks: Record<string, string | undefined>;
   currency: string;
+  /** Si los precios se muestran con decimales (tiendas antiguas: sin). */
+  showPriceDecimals?: boolean;
   locale: string;
   seoTitle: string | null;
   seoDescription: string | null;

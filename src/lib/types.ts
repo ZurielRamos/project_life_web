@@ -36,6 +36,10 @@ export interface StorefrontProduct {
   sizeChartColumns: string[];
   /** Unidad del size chart ("cm" | "inch"). */
   sizeChartUnit: string | null;
+  /** Marca de la prenda (opcional en APIs antiguas). */
+  brand?: string | null;
+  /** Descripción de la prenda, no del diseño (opcional en APIs antiguas). */
+  productDescription?: string | null;
   composition: string | null;
   careInstructions: string | null;
   createdAt: string;

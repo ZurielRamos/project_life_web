@@ -222,18 +222,23 @@ export function formatPrice(
   cents: number | null,
   currency: string | null,
   locale = 'es',
+  decimals = false,
 ): string | null {
   if (cents == null) return null;
   const amount = cents / 100;
+  const code = (currency ?? 'USD').toUpperCase();
+  // El código de moneda va SIEMPRE a la izquierda ("COP 50.000"). Con
+  // style:'currency', locales como 'es' lo ponen a la derecha ("50.000 COP"),
+  // así que se formatea solo el número (separadores del idioma) y se antepone.
   try {
-    return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: currency ?? 'USD',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+    const digits = decimals ? 2 : 0;
+    const number = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(amount);
+    return `${code} ${number}`;
   } catch {
-    return `${Math.round(amount)} ${currency ?? ''}`.trim();
+    return `${code} ${decimals ? amount.toFixed(2) : Math.round(amount)}`;
   }
 }
 

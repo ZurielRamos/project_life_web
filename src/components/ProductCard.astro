@@ -20,10 +20,13 @@ interface Props {
   randomExclude?: number;
 }
 const { product, compact = false, imagePick = 0, randomExclude = -1 } = Astro.props;
+const brand = getBrand(Astro.locals.store);
+// Moneda de la tienda; si no hay tienda, la del producto.
 const price = formatPrice(
   product.priceCents,
-  product.currency,
-  getBrand(Astro.locals.store).locale,
+  brand.currency ?? product.currency,
+  brand.locale,
+  brand.priceDecimals,
 );
 const href = product.slug ? `/producto/${product.slug}` : '#';
 

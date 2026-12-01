@@ -20,12 +20,20 @@ const sizePriceCents = (s: { priceCents: number | null }): number | null =>
 const initialSize = product.sizes[0] ?? null;
 const price = formatPrice(
   initialSize ? sizePriceCents(initialSize) : product.priceCents,
-  product.currency,
+  (brand.currency ?? product.currency),
   brand.locale,
+  brand.priceDecimals,
 );
 const subtitle = product.fit ? `${FIT_META[product.fit].label}` : null;
 // La tienda decide si ofrece «Crea tu propia camiseta» (por defecto, sí).
 const showCustomDesigner = Astro.locals.store?.customDesignerEnabled !== false;
+// Datos de la prenda (pueden venir ajustados por la tienda).
+const hasGarmentInfo = !!(
+  product.brand ||
+  product.productDescription ||
+  product.composition ||
+  product.careInstructions
+);
 
 // Guía de tallas: hay tabla si existen columnas y alguna talla con medidas.
 const sizeChartColumns = product.sizeChartColumns ?? [];
@@ -120,6 +128,17 @@ const marquee = [...(initial?.images ?? []), ...(initial?.images ?? [])];
           {isNew && <span class="p-badge">NUEVO</span>}
         </div>
         {product.description && <p class="p-desc">{product.description}</p>}
+        {hasGarmentInfo && (
+          <details class="p-garment">
+            <summary>Sobre la prenda</summary>
+            <dl>
+              {product.brand && (<><dt>Marca</dt><dd>{product.brand}</dd></>)}
+              {product.productDescription && (<><dt>Descripción</dt><dd>{product.productDescription}</dd></>)}
+              {product.composition && (<><dt>Composición</dt><dd>{product.composition}</dd></>)}
+              {product.careInstructions && (<><dt>Cuidados</dt><dd>{product.careInstructions}</dd></>)}
+            </dl>
+          </details>
+        )}
       </div>
 
       <!-- Card: color -->
@@ -164,7 +183,7 @@ const marquee = [...(initial?.images ?? []), ...(initial?.images ?? [])];
                 class:list={['size', { active: i === 0 }]}
                 data-size={s.name}
                 data-price={
-                  formatPrice(sizePriceCents(s), product.currency, brand.locale) ??
+                  formatPrice(sizePriceCents(s), (brand.currency ?? product.currency), brand.locale, brand.priceDecimals) ??
                   'Consultar'
                 }
               >
@@ -1088,6 +1107,49 @@ const marquee = [...(initial?.images ?? []), ...(initial?.images ?? [])];
     color: #3f3f38;
     font-size: 0.9rem;
     line-height: 1.55;
+  }
+
+  /* --- Sobre la prenda (desplegable) --- */
+  .p-garment {
+    margin-top: 0.85rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+    padding-top: 0.6rem;
+    font-size: 0.85rem;
+    color: #3f3f38;
+  }
+
+  .p-garment summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: #12120f;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+  }
+
+  .p-garment summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .p-garment dl {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.5rem 0 0;
+  }
+
+  .p-garment dt {
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #8a8a80;
+  }
+
+  .p-garment dd {
+    margin: 0.1rem 0 0;
+    line-height: 1.5;
+    white-space: pre-line;
   }
 
   .p-block-head {

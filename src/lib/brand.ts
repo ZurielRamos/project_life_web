@@ -33,6 +33,10 @@ export interface Brand {
   facebook: string | null;
   tiktok: string | null;
   locale: string;
+  /** Moneda configurada para la tienda (ISO 4217), o null sin tienda. */
+  currency: string | null;
+  /** Si los precios se muestran con decimales. */
+  priceDecimals: boolean;
   seoTitle: string | null;
   seoDescription: string | null;
   /** Configuración del sitio: menú, footer, home, contacto, páginas… */
@@ -76,6 +80,8 @@ export function getBrand(store: StoreConfig | null | undefined): Brand {
       facebook: clean(env.PUBLIC_FACEBOOK_URL),
       tiktok: clean(env.PUBLIC_TIKTOK_URL),
       locale: 'es',
+      currency: null,
+      priceDecimals: false,
       seoTitle: null,
       seoDescription: null,
       site: fallbackSite(),
@@ -109,6 +115,8 @@ export function getBrand(store: StoreConfig | null | undefined): Brand {
     facebook: clean(links.facebook),
     tiktok: clean(links.tiktok),
     locale: clean(store.locale) ?? 'es',
+    currency: clean(store.currency)?.toUpperCase() ?? null,
+    priceDecimals: store.showPriceDecimals === true,
     seoTitle: clean(store.seoTitle),
     seoDescription: clean(store.seoDescription),
     site: store.site ?? fallbackSite(),

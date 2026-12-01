@@ -190,6 +190,7 @@ export interface FeaturedSection extends HomeSectionBase {
   image?: '1' | '2' | '3' | 'random';
   /** En aleatoria, posición excluida (0 = ninguna). */
   randomExclude?: 0 | 1 | 2 | 3;
+  speed?: 'off' | 'slow' | 'normal' | 'fast';
   ctaLabel: string;
   ctaUrl: string;
 }

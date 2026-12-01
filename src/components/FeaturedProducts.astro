@@ -35,7 +35,10 @@ const image = section.image ?? '1';
 const imagePick = image === 'random' ? 'random' : Number(image) - 1;
 const randomExclude = (section.randomExclude ?? 0) - 1;
 // Movimiento infinito solo si hay más productos que columnas visibles.
-const marquee = result.items.length > columns;
+const speed = section.speed ?? 'normal';
+const marquee = speed !== 'off' && result.items.length > columns;
+// Segundos que tarda cada producto en pasar (más = más lento).
+const secondsPerItem = { slow: 7, normal: 4.5, fast: 2.5, off: 0 }[speed];
 // La foto aleatoria se decide una vez por producto, para que la copia del
 // bucle muestre la misma y no se note el salto al reiniciar.
 const picks = result.items.map((product) => {
@@ -70,7 +73,7 @@ const picks = result.items.map((product) => {
         role="list"
         tabindex="0"
         aria-label={section.title || 'Productos destacados'}
-        style={`--featured-duration:${result.items.length * 4.5}s`}
+        style={`--featured-duration:${result.items.length * secondsPerItem}s`}
       >
         {result.items.map((product, i) => (
           <li class="featured-item">
@@ -150,6 +153,15 @@ const picks = result.items.map((product) => {
     box-sizing: border-box;
     width: calc((100cqw + var(--featured-gap)) / var(--featured-visible));
     padding-inline-end: var(--featured-gap);
+  }
+  /* Sin movimiento automático: la fila se desplaza a mano. */
+  .featured-viewport:not(.is-marquee) {
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+  }
+  .featured-viewport:not(.is-marquee) .featured-item {
+    scroll-snap-align: start;
   }
   /* Tablet: como mucho 3 visibles. */
   @media (max-width: 1024px) {

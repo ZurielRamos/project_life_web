@@ -1,0 +1,30 @@
+---
+// Fragmento del producto para el modal (se carga por fetch desde la lista).
+// Sin Layout/Header/Footer: solo la ficha. Los estilos del componente van en
+// el <head> y el cliente los copia al documento anfitrión.
+import ProductDetail from '../../../components/ProductDetail.astro';
+import { getStorefrontDesign, withColorFirst } from '../../../lib/storefront';
+import { getBrand, getRequestOrigin } from '../../../lib/brand';
+const brand = getBrand(Astro.locals.store);
+const slug = Astro.params.slug as string;
+const found = await getStorefrontDesign(slug, Astro.locals.store?.slug);
+// ?color=<id> (desde una búsqueda por color): la ficha empieza en ese color.
+const product = found && withColorFirst(found, Astro.url.searchParams.get('color'));
+if (!product) {
+  return new Response(null, { status: 404 });
+}
+const productUrl = new URL(
+  `/producto/${encodeURIComponent(slug)}`,
+  getRequestOrigin(Astro.request, Astro.url),
+).href;
+---
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <title>{`${product.name} — ${brand.name}`}</title>
+  </head>
+  <body>
+    <ProductDetail product={product} productUrl={productUrl} />
+  </body>
+</html>

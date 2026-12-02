@@ -17,10 +17,18 @@ export interface StorefrontSize {
   priceCents: number | null;
   /** Medidas por dimensión del size chart (claves = sizeChartColumns). */
   measurements: Record<string, number>;
+  /** Talla predefinida del producto (seleccionada por defecto). */
+  isDefault?: boolean;
 }
 
 export interface StorefrontProduct {
   id: string;
+  /** Prenda del catálogo (para los intereses del visitante). */
+  productId?: string | null;
+  /** Colecciones temáticas del diseño. */
+  collections?: { id: string; name: string }[];
+  /** Solo en búsquedas: color pedido, que se muestra primero. */
+  highlightColorId?: string | null;
   code: string | null;
   name: string;
   slug: string | null;
@@ -42,6 +50,9 @@ export interface StorefrontProduct {
   productDescription?: string | null;
   composition: string | null;
   careInstructions: string | null;
+  /** Tiempo de fabricación sobre pedido, en días (ausente en APIs antiguas). */
+  leadTimeMinDays?: number | null;
+  leadTimeMaxDays?: number | null;
   createdAt: string;
   /** Datos para "crea tu propia camiseta" (null si no personalizable). */
   customization: StorefrontCustomization | null;
@@ -61,4 +72,6 @@ export interface StorefrontListResult {
   total: number;
   limit: number;
   offset: number;
+  /** Solo en búsquedas (primera página): para registrar el clic. */
+  searchId?: string | null;
 }

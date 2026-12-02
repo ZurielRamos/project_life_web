@@ -1,5 +1,6 @@
 ---
 import { formatPrice } from '../lib/storefront';
+import FavoriteButton from './FavoriteButton.astro';
 import { getBrand } from '../lib/brand';
 import type { StorefrontProduct } from '../lib/types';
 
@@ -28,7 +29,12 @@ const price = formatPrice(
   brand.locale,
   brand.priceDecimals,
 );
-const href = product.slug ? `/producto/${product.slug}` : '#';
+// En búsquedas por color, la ficha se abre en ese color.
+const href = product.slug
+  ? `/producto/${product.slug}${
+      product.highlightColorId ? `?color=${encodeURIComponent(product.highlightColorId)}` : ''
+    }`
+  : '#';
 
 // Imágenes del color principal: portada = 1ª, hover = 2ª del mismo color.
 const mainColor = product.colors[0];
@@ -54,7 +60,14 @@ const createdAt = product.createdAt ? new Date(product.createdAt).getTime() : Na
 const isNew = Number.isFinite(createdAt) && Date.now() - createdAt < WEEK_MS;
 ---
 
-<a class:list={['card', { 'card--compact': compact }]} href={href}>
+<div class="card-shell">
+<a
+  class:list={['card', { 'card--compact': compact }]}
+  href={href}
+  data-design-id={product.id}
+  data-product-id={product.productId ?? undefined}
+  data-collections={(product.collections ?? []).map((c) => c.id).join(',') || undefined}
+>
   <div class:list={['card-media', { 'has-second': secondary }]}>
     {isNew && <span class="card-badge">NUEVO</span>}
     {primary ? (
@@ -107,6 +120,9 @@ const isNew = Number.isFinite(createdAt) && Date.now() - createdAt < WEEK_MS;
     <span class="card-price">{price ?? 'Consultar'}</span>
   </div>
 </a>
+<!-- Fuera del <a> (un botón dentro de un enlace no es HTML válido). -->
+<FavoriteButton designId={product.id} variant="card" />
+</div>
 
 <script>
   // Actualiza el punto activo de cada card al hacer swipe. Un único listener
@@ -144,11 +160,21 @@ const isNew = Number.isFinite(createdAt) && Date.now() - createdAt < WEEK_MS;
     initCardCarousels();
   }
   document.addEventListener('astro:page-load', initCardCarousels);
+  // Tarjetas añadidas después (scroll infinito de la tienda).
+  document.addEventListener('cards:added', initCardCarousels);
 </script>
 
 <style>
+  /* Envuelve el enlace y el botón de favoritos (encima de la imagen). */
+  .card-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
   .card {
     display: flex;
+    flex: 1;
     flex-direction: column;
     color: #12120f;
   }

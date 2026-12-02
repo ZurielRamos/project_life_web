@@ -35,6 +35,8 @@ export interface HeaderConfig {
   logoSize: 'sm' | 'md' | 'lg';
   menuCase: 'as-typed' | 'uppercase';
   sticky: boolean;
+  /** Fijo: se esconde al bajar y reaparece al subir. */
+  hideOnScroll: boolean;
   showSearch: boolean;
   showFavorites: boolean;
   showAccount: boolean;
@@ -48,10 +50,49 @@ export const DEFAULT_HEADER_OPTIONS: Omit<HeaderConfig, 'navItems'> = {
   logoSize: 'md',
   menuCase: 'as-typed',
   sticky: true,
+  hideOnScroll: false,
   showSearch: true,
-  showFavorites: false,
+  showFavorites: true,
   showAccount: true,
   mobileMenu: true,
+};
+
+/** Destino de un botón de la barra inferior (ver API: site-config.ts). */
+export type BottomNavItemType =
+  | 'home'
+  | 'shop'
+  | 'search'
+  | 'contact'
+  | 'whatsapp'
+  | 'account'
+  | 'favorites'
+  | 'link';
+
+export interface BottomNavItem {
+  type: BottomNavItemType;
+  label: string;
+  /** Solo para "link". */
+  url: string;
+}
+
+/** Barra de navegación inferior (solo móvil). */
+export interface BottomNavConfig {
+  enabled: boolean;
+  hideOnScroll: boolean;
+  items: BottomNavItem[];
+}
+
+/** Barra inferior por defecto (igual que en la API). */
+export const DEFAULT_BOTTOM_NAV: BottomNavConfig = {
+  enabled: true,
+  hideOnScroll: false,
+  items: [
+    { type: 'home', label: 'Inicio', url: '' },
+    { type: 'shop', label: 'Tienda', url: '' },
+    { type: 'search', label: 'Buscar', url: '' },
+    { type: 'whatsapp', label: 'WhatsApp', url: '' },
+    { type: 'account', label: 'Cuenta', url: '' },
+  ],
 };
 
 export interface FooterColumn {
@@ -105,8 +146,7 @@ export interface SitePage {
 }
 
 export interface IntegrationsConfig {
-  googleAnalyticsId: string;
-  metaPixelId: string;
+  googleTagManagerId: string;
   googleSiteVerification: string;
 }
 
@@ -223,6 +263,8 @@ export type HomeSection =
 export interface SiteConfig {
   announcement: AnnouncementConfig;
   header: HeaderConfig;
+  /** Puede faltar si la API es anterior a la barra inferior. */
+  bottomNav?: BottomNavConfig;
   footer: FooterConfig;
   home: { sections: HomeSection[] };
   contact: ContactPageConfig;
@@ -272,6 +314,7 @@ export function fallbackSite(): SiteConfig {
         { label: 'KIDS', url: '/tienda?fit=kids' },
       ],
     },
+    bottomNav: DEFAULT_BOTTOM_NAV,
     footer: {
       about: '',
       columns: [
@@ -349,8 +392,7 @@ export function fallbackSite(): SiteConfig {
     },
     pages: [],
     integrations: {
-      googleAnalyticsId: '',
-      metaPixelId: '',
+      googleTagManagerId: '',
       googleSiteVerification: '',
     },
   };

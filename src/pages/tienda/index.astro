@@ -10,9 +10,9 @@ import {
 } from '../../lib/storefront';
 import type { ProductFit } from '../../lib/types';
 import { getBrand } from '../../lib/brand';
+import { INTEREST_COOKIE, parsePreferences } from '../../lib/interests';
+import { SHOP_PAGE_SIZE, VALID_FITS } from '../../lib/shop';
 const brand = getBrand(Astro.locals.store);
-
-const VALID_FITS: ProductFit[] = ['women', 'family', 'men', 'unisex', 'kids'];
 
 // Filtros desde la URL: ?fit=women&q=texto
 const fitParam = Astro.url.searchParams.get('fit') ?? '';
@@ -22,9 +22,16 @@ const fit = VALID_FITS.includes(fitParam as ProductFit)
 const q = (Astro.url.searchParams.get('q') ?? '').trim();
 
 // Con texto => búsqueda semántica (por vectores). Sin texto => listado filtrado.
+// Intereses del visitante (cookie de su dispositivo): reordenan la búsqueda.
+const preferences = parsePreferences(Astro.cookies.get(INTEREST_COOKIE)?.value);
 const result = q
-  ? await searchStorefrontDesigns(q, { limit: 48, store: Astro.locals.store?.slug })
-  : await listStorefrontDesigns({ fit, limit: 48, store: Astro.locals.store?.slug });
+  ? await searchStorefrontDesigns(q, {
+      limit: SHOP_PAGE_SIZE,
+      store: Astro.locals.store?.slug,
+      preferences,
+    })
+  : await listStorefrontDesigns({ fit, limit: SHOP_PAGE_SIZE, store: Astro.locals.store?.slug });
+const hasMore = result.items.length < result.total;
 
 const meta = fit ? FIT_META[fit] : null;
 const heading = q ? `Resultados` : meta?.title ?? 'Tienda';
@@ -89,15 +96,38 @@ const fitHref = (f?: ProductFit) => {
         </nav>
       )}
 
-      <span class="toolbar-count">{result.total} productos</span>
+      <span class="toolbar-count">
+        {result.total} {result.total === 1 ? 'producto' : 'productos'}
+      </span>
     </div>
 
     {result.items.length > 0 ? (
-      <section class="grid" aria-label="Productos">
+      <>
+      <section
+        class="grid"
+        aria-label="Productos"
+        data-shop-grid
+        data-q={q || undefined}
+        data-fit={fit}
+        data-next={String(result.items.length)}
+        data-more={hasMore ? '1' : '0'}
+        data-search-id={result.searchId ?? undefined}
+      >
         {result.items.map((product) => (
           <ProductCard product={product} />
         ))}
       </section>
+      {hasMore && (
+        <div class="load-more" data-load-more-wrap>
+          <div class="load-more-sentinel" data-sentinel aria-hidden="true"></div>
+          <span class="load-more-spinner" data-spinner hidden aria-hidden="true"></span>
+          <button type="button" class="load-more-btn" data-load-more>
+            Ver más productos
+          </button>
+        </div>
+      )}
+      <p class="sr-only" aria-live="polite" data-load-status></p>
+      </>
     ) : (
       <div class="empty">
         <p>
@@ -114,6 +144,115 @@ const fitHref = (f?: ProductFit) => {
 
   <Footer />
 </Layout>
+
+<script>
+  // "Buscar" de la barra inferior abre la tienda con ?buscar=1: enfoca el
+  // buscador para escribir directamente.
+  const focusSearch = () => {
+    if (!new URL(window.location.href).searchParams.has('buscar')) return;
+    document
+      .querySelector<HTMLInputElement>('[data-search-form] input[name="q"]')
+      ?.focus();
+  };
+  focusSearch();
+  document.addEventListener('astro:page-load', focusSearch);
+</script>
+
+<script>
+  import { recordInterest } from '../../lib/interests';
+
+  /**
+   * Scroll infinito: al acercarse al final pide la siguiente página como
+   * fragmento HTML (/fragmentos/tienda) y la añade. El botón "Ver más" queda
+   * como respaldo (sin IntersectionObserver o si falla una carga).
+   * También registra el clic en resultados de búsqueda y los intereses.
+   */
+  function initShop() {
+    const grid = document.querySelector<HTMLElement>('[data-shop-grid]');
+    if (!grid || grid.dataset.ready === '1') return;
+    grid.dataset.ready = '1';
+    const wrap = document.querySelector<HTMLElement>('[data-load-more-wrap]');
+    const button = wrap?.querySelector<HTMLButtonElement>('[data-load-more]');
+    const spinner = wrap?.querySelector<HTMLElement>('[data-spinner]');
+    const sentinel = wrap?.querySelector<HTMLElement>('[data-sentinel]');
+    const status = document.querySelector<HTMLElement>('[data-load-status]');
+    let loading = false;
+
+    async function loadMore() {
+      if (loading || grid!.dataset.more !== '1') return;
+      loading = true;
+      if (button) button.hidden = true;
+      if (spinner) spinner.hidden = false;
+      try {
+        const params = new URLSearchParams({ offset: grid!.dataset.next ?? '0' });
+        if (grid!.dataset.q) params.set('q', grid!.dataset.q);
+        if (grid!.dataset.fit) params.set('fit', grid!.dataset.fit);
+        const res = await fetch(`/fragmentos/tienda?${params}`, {
+          headers: { Accept: 'text/html' },
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const tpl = document.createElement('template');
+        tpl.innerHTML = await res.text();
+        const meta = tpl.content.querySelector<HTMLElement>('[data-page-meta]');
+        meta?.remove();
+        const added = tpl.content.querySelectorAll('a.card').length;
+        grid!.append(tpl.content);
+        grid!.dataset.next = meta?.dataset.next ?? grid!.dataset.next;
+        grid!.dataset.more = meta?.dataset.more ?? '0';
+        document.dispatchEvent(new CustomEvent('cards:added'));
+        if (status) status.textContent = `${added} productos más cargados`;
+        if (grid!.dataset.more !== '1') wrap?.remove();
+      } catch {
+        // Falló: se ofrece reintentar a mano.
+        if (button) {
+          button.hidden = false;
+          button.textContent = 'No se pudieron cargar más. Reintentar';
+        }
+      } finally {
+        loading = false;
+        if (spinner) spinner.hidden = true;
+      }
+    }
+
+    button?.addEventListener('click', () => void loadMore());
+    if (sentinel && 'IntersectionObserver' in window) {
+      if (button) button.hidden = true;
+      new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) void loadMore();
+        },
+        { rootMargin: '800px 0px' },
+      ).observe(sentinel);
+    }
+
+    // Clic en un producto: intereses (+ clic de búsqueda, para medir).
+    grid.addEventListener('click', (e) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>('a[data-design-id]');
+      if (!card) return;
+      const searchId = grid.dataset.searchId;
+      recordInterest(
+        {
+          productId: card.dataset.productId,
+          collectionIds: (card.dataset.collections ?? '').split(',').filter(Boolean),
+        },
+        searchId ? 2 : 1,
+      );
+      if (searchId && 'sendBeacon' in navigator) {
+        const position = [...grid.querySelectorAll('a[data-design-id]')].indexOf(card);
+        navigator.sendBeacon(
+          '/api/search-click',
+          new Blob(
+            [JSON.stringify({ searchId, designId: card.dataset.designId, position })],
+            { type: 'text/plain' },
+          ),
+        );
+      }
+    });
+  }
+
+  initShop();
+  document.addEventListener('astro:page-load', initShop);
+</script>
 
 <script>
   // Loader del botón de búsqueda mientras carga la nueva vista.
@@ -274,6 +413,52 @@ const fitHref = (f?: ProductFit) => {
     padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 3rem) 4rem;
   }
 
+  /* Scroll infinito: zona de carga bajo la cuadrícula. */
+  .load-more {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    padding: 2rem 0 1rem;
+  }
+  .load-more-sentinel {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1px;
+  }
+  .load-more-btn {
+    padding: 0.75rem 1.5rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .load-more-spinner {
+    width: 28px;
+    height: 28px;
+    border: 3px solid rgba(127, 127, 127, 0.3);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: load-spin 0.8s linear infinite;
+  }
+  .load-more-spinner[hidden],
+  .load-more-btn[hidden] {
+    display: none;
+  }
+  @keyframes load-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
   .empty {
     display: flex;
     flex-direction: column;

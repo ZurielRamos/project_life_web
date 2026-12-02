@@ -1,0 +1,32 @@
+---
+/**
+ * Fragmento HTML (sin layout) con la siguiente página de productos de la
+ * tienda, para el scroll infinito de /tienda. Mismos filtros que la página
+ * y mismos intereses (cookie), así el orden es estable entre páginas.
+ */
+export const partial = true;
+export const prerender = false;
+
+import ProductCard from '../../components/ProductCard.astro';
+import { listStorefrontDesigns, searchStorefrontDesigns } from '../../lib/storefront';
+import { INTEREST_COOKIE, parsePreferences } from '../../lib/interests';
+import type { ProductFit } from '../../lib/types';
+import { SHOP_PAGE_SIZE, VALID_FITS } from '../../lib/shop';
+
+const params = Astro.url.searchParams;
+const q = (params.get('q') ?? '').trim().slice(0, 200);
+const fitParam = params.get('fit') ?? '';
+const fit = VALID_FITS.includes(fitParam as ProductFit) ? (fitParam as ProductFit) : undefined;
+const offset = Math.min(500, Math.max(0, Number(params.get('offset')) || 0));
+const store = Astro.locals.store?.slug;
+const preferences = parsePreferences(Astro.cookies.get(INTEREST_COOKIE)?.value);
+
+const result = q
+  ? await searchStorefrontDesigns(q, { limit: SHOP_PAGE_SIZE, offset, store, preferences })
+  : await listStorefrontDesigns({ fit, limit: SHOP_PAGE_SIZE, offset, store });
+const next = offset + result.items.length;
+const more = result.items.length > 0 && next < result.total;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+{result.items.map((product) => <ProductCard product={product} />)}
+<div hidden data-page-meta data-next={String(next)} data-more={more ? '1' : '0'}></div>

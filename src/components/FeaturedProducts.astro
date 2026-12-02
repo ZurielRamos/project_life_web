@@ -170,13 +170,14 @@ const picks = result.items.map((product) => {
     }
   }
   /* Movimiento infinito: la lista está duplicada; al llegar a la mitad vuelve
-     al inicio sin que se note. Se pausa al pasar el mouse o con el teclado. */
+     al inicio sin que se note. La pausa (.is-paused) la pone el script de
+     abajo: con el puntero encima o al entrar con Tab, y se quita al cerrar
+     el modal de producto (con :hover/:focus-within se quedaba parado). */
   @media (min-width: 761px) {
     .is-marquee .featured-track {
       animation: featured-marquee var(--featured-duration, 40s) linear infinite;
     }
-    .is-marquee:hover .featured-track,
-    .is-marquee:focus-within .featured-track {
+    .is-marquee.is-paused .featured-track {
       animation-play-state: paused;
     }
   }
@@ -237,3 +238,78 @@ const picks = result.items.map((product) => {
     }
   }
 </style>
+
+<script>
+  /**
+   * Pausa del carrusel infinito de destacados:
+   *  - con el puntero encima (movimiento real, no un :hover que quedó
+   *    pegado al cerrar un modal);
+   *  - al entrar con Tab (no por el foco que devuelve el modal al cerrarse).
+   * Al cerrarse el modal de producto (el body deja de estar bloqueado) se
+   * quita cualquier pausa: si el puntero sigue encima, vuelve a pausarse en
+   * cuanto se mueve.
+   */
+  let lastTab = 0;
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Tab') lastTab = performance.now();
+    },
+    true,
+  );
+
+  const viewports = () =>
+    document.querySelectorAll<HTMLElement>('.featured-viewport.is-marquee');
+
+  function bind(viewport: HTMLElement) {
+    if (viewport.dataset.pauseBound === '1') return;
+    viewport.dataset.pauseBound = '1';
+    let hover = false;
+    let focus = false;
+    const apply = () => viewport.classList.toggle('is-paused', hover || focus);
+    viewport.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' && !hover) {
+        hover = true;
+        apply();
+      }
+    });
+    viewport.addEventListener('pointerleave', () => {
+      hover = false;
+      apply();
+    });
+    viewport.addEventListener('focusin', () => {
+      // Solo si el foco llegó con Tab (no por código, p. ej. el modal).
+      if (performance.now() - lastTab < 600) {
+        focus = true;
+        apply();
+      }
+    });
+    viewport.addEventListener('focusout', (e) => {
+      if (!viewport.contains(e.relatedTarget as Node | null)) {
+        focus = false;
+        apply();
+      }
+    });
+    viewport.addEventListener('featured:resume', () => {
+      hover = false;
+      focus = false;
+      apply();
+    });
+  }
+
+  function init() {
+    viewports().forEach(bind);
+  }
+  init();
+  document.addEventListener('astro:page-load', init);
+
+  // Cierre del modal de producto: el body vuelve a poder desplazarse.
+  let locked = document.body.style.overflow === 'hidden';
+  new MutationObserver(() => {
+    const now = document.body.style.overflow === 'hidden';
+    if (locked && !now) {
+      viewports().forEach((v) => v.dispatchEvent(new Event('featured:resume')));
+    }
+    locked = now;
+  }).observe(document.body, { attributes: true, attributeFilter: ['style'] });
+</script>

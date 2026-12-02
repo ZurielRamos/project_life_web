@@ -1,0 +1,68 @@
+/* Modal de producto (ficha cargada por fragmento sobre la lista). */
+.pm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #e9e7e1;
+  /* La ficha no tiene header encima: sin desplazamiento superior. */
+  --header-offset: 0px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.pm-overlay[hidden] {
+  display: none;
+}
+.pm-overlay.open {
+  opacity: 1;
+}
+.pm-close {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #12120f;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.pm-close:hover {
+  background: #fff;
+}
+/* En móvil la ficha ya trae su propio botón volver. */
+@media (max-width: 760px) {
+  .pm-close {
+    display: none;
+  }
+}
+.pm-loader {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  border-radius: 50%;
+  border: 3px solid rgba(18, 18, 15, 0.2);
+  border-top-color: #12120f;
+  animation: pm-spin 0.8s linear infinite;
+}
+@keyframes pm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-overlay {
+    transition: none;
+  }
+}

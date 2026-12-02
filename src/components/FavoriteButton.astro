@@ -1,0 +1,140 @@
+---
+/**
+ * Botón de favoritos (corazón). El estado lo pone lib/favorites-ui.ts en el
+ * navegador (los favoritos viven en el dispositivo o en la cuenta).
+ *  - card: icono sobre la esquina superior derecha de la tarjeta.
+ *  - pdp: botón con texto en la ficha (en móvil, solo icono).
+ */
+interface Props {
+  designId: string;
+  variant?: 'card' | 'pdp';
+  class?: string;
+}
+const { designId, variant = 'card', class: className } = Astro.props;
+---
+<button
+  type="button"
+  class:list={['fav-btn', `fav-btn--${variant}`, className]}
+  data-fav-toggle
+  data-design-id={designId}
+  aria-pressed="false"
+  aria-label="Agregar a favoritos"
+  title="Agregar a favoritos"
+>
+  <svg class="fav-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <path
+      d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2Z"
+    ></path>
+  </svg>
+  {variant === 'pdp' && <span class="fav-text" data-fav-label>Agregar a favoritos</span>}
+</button>
+
+<style is:global>
+  .fav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .fav-icon path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+    transition: fill 0.15s ease, stroke 0.15s ease;
+  }
+  .fav-btn.is-fav .fav-icon path {
+    fill: #e0245e;
+    stroke: #e0245e;
+  }
+  .fav-btn:focus-visible {
+    outline: 2px solid var(--accent, #01b7bb);
+    outline-offset: 2px;
+  }
+  .fav-btn.fav-pop .fav-icon {
+    animation: fav-pop 0.3s ease;
+  }
+  @keyframes fav-pop {
+    40% {
+      transform: scale(1.25);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fav-btn.fav-pop .fav-icon {
+      animation: none;
+    }
+  }
+
+  /* Tarjeta: icono sobre la esquina superior derecha de la imagen. */
+  .fav-btn--card {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 3;
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    color: #111;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
+  }
+  .fav-btn--card:hover {
+    background: #fff;
+  }
+
+  /* En las tarjetas del catálogo: sin marcar, solo aparece al pasar el
+     mouse sobre la tarjeta (o al llegar con el teclado). Marcado, se queda
+     visible pero ligero: fondo translúcido, sin círculo sólido. */
+  .card-shell > .fav-btn--card {
+    opacity: 0;
+    transform: scale(0.9);
+    pointer-events: none;
+  }
+  .card-shell:hover > .fav-btn--card,
+  .card-shell > .fav-btn--card:focus-visible {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  .card-shell > .fav-btn--card.is-fav {
+    width: 32px;
+    height: 32px;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    background: rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    box-shadow: none;
+  }
+  .card-shell > .fav-btn--card.is-fav .fav-icon {
+    width: 18px;
+    height: 18px;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.18));
+  }
+  .card-shell > .fav-btn--card.is-fav .fav-icon path {
+    fill: rgba(224, 36, 94, 0.85);
+    stroke: rgba(255, 255, 255, 0.9);
+    stroke-width: 1.4;
+  }
+  .card-shell:hover > .fav-btn--card.is-fav {
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  /* Ficha: botón con texto; en móvil, solo icono en la esquina superior
+     derecha de la galería (lo posiciona ProductDetail). */
+  .fav-btn--pdp {
+    min-height: 48px;
+    padding: 0 1.1rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-weight: 600;
+  }
+</style>

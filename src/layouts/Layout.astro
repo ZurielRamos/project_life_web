@@ -1,5 +1,6 @@
 ---
 import logo from '../assets/logo-inkttex.svg';
+import BottomNav from '../components/BottomNav.astro';
 import {
   DEFAULT_BRAND_DESCRIPTION,
   getBrand,
@@ -13,10 +14,17 @@ interface Props {
   description?: string;
   /** Ruta o URL de la imagen para Open Graph / Twitter (1200×630, JPG/PNG). */
   image?: string;
+  /** Dimensiones y tipo reales de `image` (si se conocen), para og:image:*. */
+  imageMeta?: { width: number; height: number; type: string };
   /** Tipo de contenido Open Graph. */
   ogType?: 'website' | 'article' | 'product';
   /** Evita indexación del buscador (p. ej. páginas de resultados). */
   noindex?: boolean;
+  /**
+   * Barra de navegación inferior en móvil (si la tienda la tiene activa).
+   * false en páginas con su propia barra fija abajo (ficha de producto).
+   */
+  bottomNav?: boolean;
 }
 
 // Marca efectiva de la petición (tienda resuelta por host).
@@ -33,9 +41,11 @@ const {
     DEFAULT_BRAND_DESCRIPTION,
   // Sin imagen propia: logo de la tienda; solo la plataforma (sin tienda)
   // tiene una imagen OG por defecto.
+  imageMeta,
   image = brand.logoUrl ?? (brand.isDefault ? DEFAULT_OG_IMAGE : undefined),
   ogType = 'website',
   noindex = false,
+  bottomNav = true,
 } = Astro.props;
 
 // Icono de pestaña: el de la tienda, su logo o, sin tienda, el de la plataforma.
@@ -62,11 +72,9 @@ const announceFg = announcement && HEX.test(announcement.textColor)
   : '#ffffff';
 
 // Integraciones: se vuelven a validar aquí antes de inyectarlas en la página.
-const gaId = /^G-[A-Z0-9]{4,20}$/.test(site.integrations.googleAnalyticsId)
-  ? site.integrations.googleAnalyticsId
-  : '';
-const pixelId = /^\d{8,20}$/.test(site.integrations.metaPixelId)
-  ? site.integrations.metaPixelId
+// Única vía de carga de analítica y publicidad: el contenedor de Tag Manager.
+const gtmId = /^GTM-[A-Z0-9]{4,12}$/.test(site.integrations.googleTagManagerId ?? '')
+  ? site.integrations.googleTagManagerId
   : '';
 const verification = /^[A-Za-z0-9_-]{10,100}$/.test(
   site.integrations.googleSiteVerification,
@@ -97,6 +105,11 @@ const themeStyle = themeVars.length ? themeVars.join(';') : undefined;
 // conocidos (1200×630 JPG). Para el resto omitimos los hints de tamaño/tipo y
 // dejamos que el scraper los deduzca al descargarla.
 const isDefaultOgImage = image === DEFAULT_OG_IMAGE;
+const ogImageMeta =
+  imageMeta ??
+  (isDefaultOgImage
+    ? { width: 1200, height: 630, type: 'image/jpeg' }
+    : null);
 
 // Base absoluta para canonical/OG: siempre el origen real de la petición, así
 // cada tienda es canónica de sí misma (subdominio o dominio propio).
@@ -137,7 +150,11 @@ const ogImageURL = image
     {verification && (
       <meta name="google-site-verification" content={verification} />
     )}
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {noindex ? (
+      <meta name="robots" content="noindex, nofollow" />
+    ) : (
+      <meta name="robots" content="index, follow, max-image-preview:large" />
+    )}
 
     <!-- Open Graph (Facebook, LinkedIn, WhatsApp, Telegram, etc.) -->
     <meta property="og:type" content={ogType} />
@@ -150,11 +167,11 @@ const ogImageURL = image
       <>
         <meta property="og:image" content={ogImageURL} />
         <meta property="og:image:secure_url" content={ogImageURL} />
-        {isDefaultOgImage && (
+        {ogImageMeta && (
           <>
-            <meta property="og:image:type" content="image/jpeg" />
-            <meta property="og:image:width" content="1200" />
-            <meta property="og:image:height" content="630" />
+            <meta property="og:image:type" content={ogImageMeta.type} />
+            <meta property="og:image:width" content={String(ogImageMeta.width)} />
+            <meta property="og:image:height" content={String(ogImageMeta.height)} />
           </>
         )}
         <meta property="og:image:alt" content={title} />
@@ -175,29 +192,8 @@ const ogImageURL = image
       </>
     )}
 
-    {gaId && (
-      <>
-        <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}></script>
-        <script is:inline define:vars={{ gaId }}>
-          window.dataLayer = window.dataLayer || [];
-          function gtag() { dataLayer.push(arguments); }
-          gtag('js', new Date());
-          gtag('config', gaId);
-        </script>
-      </>
-    )}
-    {pixelId && (
-      <script is:inline define:vars={{ pixelId }}>
-        !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-        n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
-        n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
-        t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,
-        document,'script','https://connect.facebook.net/en_US/fbevents.js');
-        fbq('init', pixelId);
-        fbq('track', 'PageView');
-      </script>
-    )}
-
+    <!-- Metadatos extra de cada página (JSON-LD, preloads, product:*). -->
+    <slot name="head" />
   </head>
   <body>
     {announcement && (
@@ -216,6 +212,61 @@ const ogImageURL = image
       </div>
     )}
     <slot />
+    {bottomNav && <BottomNav />}
+    {gtmId && (
+      <>
+        <noscript>
+          <iframe
+            src={`https://www.googletagmanager.com/ns.html?id=${gtmId}`}
+            height="0"
+            width="0"
+            style="display:none;visibility:hidden"
+            title="Google Tag Manager"
+          ></iframe>
+        </noscript>
+        <!-- GTM sin bloquear el render: el contenedor se pide solo después de
+             `load`, en un momento ocioso, o antes si el visitante interactúa.
+             Va al final del body y no compite con el LCP ni con el parseo. -->
+        <script is:inline define:vars={{ gtmId }}>
+          (function () {
+            var w = window;
+            w.dataLayer = w.dataLayer || [];
+            w.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+            var done = false;
+            var evs = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
+            function load() {
+              if (done) return;
+              done = true;
+              evs.forEach(function (e) {
+                w.removeEventListener(e, load);
+              });
+              var s = document.createElement('script');
+              s.async = true;
+              s.src = 'https://www.googletagmanager.com/gtm.js?id=' + gtmId;
+              document.head.appendChild(s);
+            }
+            evs.forEach(function (e) {
+              w.addEventListener(e, load, { once: true, passive: true });
+            });
+            function schedule() {
+              if ('requestIdleCallback' in w) w.requestIdleCallback(load, { timeout: 3000 });
+              else setTimeout(load, 2000);
+            }
+            if (document.readyState === 'complete') schedule();
+            else w.addEventListener('load', schedule, { once: true });
+          })();
+        </script>
+      </>
+    )}
+    <script>
+      // Abre los productos en un modal sobre la lista (conserva el scroll).
+      import '../lib/product-modal';
+    </script>
+    <script>
+      // Favoritos: corazones y contadores de todo el sitio.
+      import { initFavoritesUi } from '../lib/favorites-ui';
+      initFavoritesUi();
+    </script>
   </body>
 </html>
 

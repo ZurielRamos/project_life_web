@@ -1,0 +1,196 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { getBrand } from '../lib/brand';
+
+const brand = getBrand(Astro.locals.store);
+---
+<Layout title={`Favoritos — ${brand.name}`} noindex>
+  <Header solid />
+  <main class="favs">
+    <nav class="crumbs" aria-label="Ruta">
+      <a href="/">Inicio</a>
+      <span>/</span>
+      <span class="crumbs-current">Favoritos</span>
+    </nav>
+    <div class="favs-head">
+      <h1>Favoritos</h1>
+      <span class="favs-count" data-favs-count></span>
+    </div>
+
+    <div class="favs-loading" data-favs-loading>
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="sr-only">Cargando favoritos…</span>
+    </div>
+    <section class="grid" aria-label="Tus favoritos" data-favs-grid></section>
+    <div class="empty" data-favs-empty hidden>
+      <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+        <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2Z"></path>
+      </svg>
+      <p>Aún no tienes favoritos.</p>
+      <p class="empty-sub">Toca el corazón de cualquier diseño para guardarlo aquí.</p>
+      <a class="empty-cta" href="/tienda">Explorar la tienda</a>
+    </div>
+  </main>
+  <Footer />
+</Layout>
+
+<script>
+  import { getFavorites, initFavorites } from '../lib/favorites';
+
+  const CHUNK = 60;
+
+  async function render() {
+    const grid = document.querySelector<HTMLElement>('[data-favs-grid]');
+    const empty = document.querySelector<HTMLElement>('[data-favs-empty]');
+    const loading = document.querySelector<HTMLElement>('[data-favs-loading]');
+    if (!grid || !empty || !loading || grid.dataset.ready === '1') return;
+    grid.dataset.ready = '1';
+
+    await initFavorites();
+    const ids = getFavorites();
+    const html: string[] = [];
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const chunk = ids.slice(i, i + CHUNK);
+      const res = await fetch(`/fragmentos/favoritos?ids=${chunk.join(',')}`).catch(() => null);
+      if (res?.ok) html.push(await res.text());
+    }
+    grid.innerHTML = html.join('');
+    loading.hidden = true;
+    document.dispatchEvent(new CustomEvent('cards:added'));
+    update();
+
+    // Quitar un favorito desde esta página lo saca de la lista.
+    document.addEventListener('favorites:change', () => {
+      const current = new Set(getFavorites());
+      grid.querySelectorAll<HTMLElement>('.card-shell').forEach((shell) => {
+        const id = shell.querySelector<HTMLElement>('[data-design-id]')?.dataset.designId;
+        if (id && !current.has(id)) shell.remove();
+      });
+      update();
+    });
+  }
+
+  function update() {
+    const grid = document.querySelector<HTMLElement>('[data-favs-grid]');
+    const empty = document.querySelector<HTMLElement>('[data-favs-empty]');
+    const count = document.querySelector<HTMLElement>('[data-favs-count]');
+    const n = grid?.querySelectorAll('.card-shell').length ?? 0;
+    if (empty) empty.hidden = n > 0;
+    if (count) count.textContent = n ? `${n} ${n === 1 ? 'diseño' : 'diseños'}` : '';
+  }
+
+  void render();
+  document.addEventListener('astro:page-load', () => void render());
+</script>
+
+<style>
+  .favs {
+    min-height: 60vh;
+    padding-top: var(--header-offset);
+    background: #f4f2ee;
+    color: #12120f;
+  }
+  .crumbs {
+    display: flex;
+    gap: 0.5rem;
+    padding: 1.25rem clamp(1rem, 4vw, 3rem) 0;
+    font-size: 0.8rem;
+    color: #6b6b63;
+  }
+  .crumbs a {
+    color: inherit;
+  }
+  .crumbs-current {
+    color: #12120f;
+    font-weight: 600;
+  }
+  .favs-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem clamp(1rem, 4vw, 3rem) 0;
+  }
+  .favs-head h1 {
+    margin: 0;
+    font-size: clamp(1.4rem, 3vw, 2rem);
+  }
+  .favs-count {
+    font-size: 0.8rem;
+    color: #8a8a80;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: clamp(1rem, 2.5vw, 2rem);
+    padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 3rem) 4rem;
+  }
+  @media (max-width: 760px) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .favs-loading {
+    display: flex;
+    justify-content: center;
+    padding: 4rem 0;
+  }
+  .favs-loading[hidden] {
+    display: none;
+  }
+  .spinner {
+    width: 28px;
+    height: 28px;
+    border: 3px solid rgba(127, 127, 127, 0.3);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 4rem 1.5rem 6rem;
+    text-align: center;
+    color: #6b6b63;
+  }
+  .empty[hidden] {
+    display: none;
+  }
+  .empty p {
+    margin: 0;
+  }
+  .empty > p:first-of-type {
+    color: #12120f;
+    font-weight: 600;
+  }
+  .empty-sub {
+    font-size: 0.9rem;
+  }
+  .empty-cta {
+    margin-top: 0.75rem;
+    padding: 0.7rem 1.5rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    color: var(--accent-dark);
+    font-weight: 600;
+    font-size: 0.85rem;
+    text-decoration: none;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+</style>

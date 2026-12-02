@@ -63,7 +63,13 @@ export async function listStorefrontDesigns(
  */
 export async function searchStorefrontDesigns(
   q: string,
-  opts: { limit?: number; offset?: number; store?: string } = {},
+  opts: {
+    limit?: number;
+    offset?: number;
+    store?: string;
+    /** Intereses del visitante (de su dispositivo): solo reordenan. */
+    preferences?: { collections: string[]; products: string[] };
+  } = {},
 ): Promise<StorefrontListResult> {
   const query = q.trim();
   if (!query) return emptyResult(opts);
@@ -72,6 +78,12 @@ export async function searchStorefrontDesigns(
   if (opts.limit != null) params.set('limit', String(opts.limit));
   if (opts.offset != null) params.set('offset', String(opts.offset));
   if (opts.store) params.set('store', opts.store);
+  if (opts.preferences?.collections.length) {
+    params.set('pc', opts.preferences.collections.join(','));
+  }
+  if (opts.preferences?.products.length) {
+    params.set('pp', opts.preferences.products.join(','));
+  }
 
   const url = `${API_URL}/storefront/search?${params.toString()}`;
 
@@ -88,6 +100,15 @@ export async function searchStorefrontDesigns(
   }
 }
 
+/**
+ * Talla predefinida del producto (la marcada en el admin) o, si no hay,
+ * la primera. Su precio es el de la ficha al cargar y el de la oferta (SEO).
+ */
+export function getDefaultSize(
+  product: StorefrontProduct,
+): StorefrontProduct['sizes'][number] | null {
+  return product.sizes.find((s) => s.isDefault) ?? product.sizes[0] ?? null;
+}
 /** Detalle de un producto por slug. Devuelve null si no existe o falla. */
 export async function getStorefrontDesign(
   slug: string,
@@ -253,3 +274,23 @@ export const FIT_META: Record<
   kids: { label: 'Kids', title: 'Niños', kicker: 'Tienda' },
   family: { label: 'Familiar', title: 'Familiar', kicker: 'Tienda' },
 };
+
+/**
+ * Devuelve el producto con el color indicado primero (portada y color
+ * inicial de la ficha). Sin coincidencia, el producto sin cambios. Se usa
+ * con ?color=<id> al abrir un resultado de búsqueda por color.
+ */
+export function withColorFirst(
+  product: StorefrontProduct,
+  colorId: string | null | undefined,
+): StorefrontProduct {
+  if (!colorId) return product;
+  const index = product.colors.findIndex((c) => c.id === colorId && c.images.length > 0);
+  if (index <= 0) return product;
+  const chosen = product.colors[index];
+  return {
+    ...product,
+    colors: [chosen, ...product.colors.filter((_, i) => i !== index)],
+    cover: chosen.images[0] ?? product.cover,
+  };
+}

@@ -1,0 +1,255 @@
+---
+/**
+ * Barra de navegación inferior, solo en móvil (≤ 760px). Se configura por
+ * tienda (Sitio web → Barra inferior). No se usa en la ficha de producto,
+ * donde va la barra de compra.
+ */
+import { getBrand } from '../lib/brand';
+import {
+  DEFAULT_BOTTOM_NAV,
+  isExternalLink,
+  type BottomNavItem,
+} from '../lib/site';
+
+const brand = getBrand(Astro.locals.store);
+const cfg = brand.site.bottomNav ?? DEFAULT_BOTTOM_NAV;
+const path = Astro.url.pathname;
+const searching = Astro.url.searchParams.has('buscar');
+
+interface ResolvedItem {
+  item: BottomNavItem;
+  href: string | null;
+  external: boolean;
+  active: boolean;
+}
+
+/** Destino y estado de cada botón; null si no aplica a esta tienda. */
+function resolve(item: BottomNavItem): ResolvedItem | null {
+  switch (item.type) {
+    case 'home':
+      return { item, href: '/', external: false, active: path === '/' };
+    case 'shop':
+      return {
+        item,
+        href: '/tienda',
+        external: false,
+        active: path.startsWith('/tienda') && !searching,
+      };
+    case 'search':
+      return {
+        item,
+        href: '/tienda?buscar=1',
+        external: false,
+        active: path.startsWith('/tienda') && searching,
+      };
+    case 'contact':
+      if (!brand.site.contact?.enabled) return null;
+      return {
+        item,
+        href: '/contacto',
+        external: false,
+        active: path.startsWith('/contacto'),
+      };
+    case 'whatsapp':
+      if (!brand.whatsappDigits) return null;
+      return {
+        item,
+        href: `https://wa.me/${brand.whatsappDigits}`,
+        external: true,
+        active: false,
+      };
+    case 'account':
+      // Botón: abre el perfil o el inicio de sesión (se decide en el cliente).
+      return {
+        item,
+        href: null,
+        external: false,
+        active: path.startsWith('/perfil') || path.startsWith('/configuracion'),
+      };
+    case 'favorites':
+      return {
+        item,
+        href: '/favoritos',
+        external: false,
+        active: path.startsWith('/favoritos'),
+      };
+    case 'link':
+      if (!item.url) return null;
+      return {
+        item,
+        href: item.url,
+        external: isExternalLink(item.url),
+        active: !isExternalLink(item.url) && path === item.url.split('?')[0],
+      };
+  }
+}
+
+const items = cfg.enabled
+  ? cfg.items.map(resolve).filter((i): i is ResolvedItem => i !== null)
+  : [];
+// Con menos de dos botones la barra no aporta nada.
+const show = items.length >= 2;
+---
+
+{show && (
+  <nav
+    class="bottom-nav"
+    aria-label="Navegación principal"
+    data-bottom-nav
+    data-scroll-hide={cfg.hideOnScroll ? '' : undefined}
+    style={`--bn-cols:${items.length}`}
+  >
+    {items.map(({ item, href, external, active }) => {
+      const icon = (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          {item.type === 'home' && (<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /></>)}
+          {item.type === 'shop' && (<><path d="M5 8h14l-1 13H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>)}
+          {item.type === 'search' && (<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
+          {item.type === 'contact' && (<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>)}
+          {item.type === 'whatsapp' && (<><path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.2A8.5 8.5 0 1 1 20 11.5Z" /><path d="M9 9.5c.3 2 2.2 4.2 4.5 4.8l1-1.1 1.6.7c-.2 1-1 1.6-2 1.6-3 0-6.4-3.3-6.4-6.4 0-1 .6-1.8 1.6-2l.7 1.6-1 .8Z" /></>)}
+          {item.type === 'account' && (<><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>)}
+          {item.type === 'favorites' && (<path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2Z" />)}
+          {item.type === 'link' && (<><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>)}
+        </svg>
+      );
+      return href ? (
+        <a
+          href={href}
+          class:list={['bn-item', { active }]}
+          aria-current={active ? 'page' : undefined}
+          target={external ? '_blank' : undefined}
+          rel={external ? 'noopener noreferrer' : undefined}
+        >
+          <span class="bn-icon">
+            {icon}
+            {item.type === 'favorites' && <span class="bn-badge" data-fav-count hidden></span>}
+          </span>
+          <span class="bn-label">{item.label}</span>
+        </a>
+      ) : (
+        <button
+          type="button"
+          class:list={['bn-item', { active }]}
+          aria-current={active ? 'page' : undefined}
+          data-bn-account
+        >
+          {icon}
+          <span class="bn-label">{item.label}</span>
+        </button>
+      );
+    })}
+  </nav>
+)}
+
+<style>
+  .bottom-nav {
+    display: none;
+  }
+  @media (max-width: 760px) {
+    .bottom-nav {
+      position: fixed;
+      inset: auto 0 0 0;
+      z-index: 60;
+      display: grid;
+      grid-template-columns: repeat(var(--bn-cols), minmax(0, 1fr));
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      background: rgba(11, 11, 11, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--line);
+      transition: transform 0.25s ease;
+    }
+    .bottom-nav.is-scroll-hidden {
+      transform: translateY(100%);
+    }
+    /* Deja sitio al contenido para que la barra no tape el pie de página. */
+    :global(body:has([data-bottom-nav])) {
+      padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    }
+  }
+  .bn-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bn-item.active {
+    color: var(--accent);
+  }
+  .bn-item:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: 10px;
+  }
+  .bn-icon {
+    position: relative;
+    display: inline-flex;
+  }
+  .bn-badge {
+    position: absolute;
+    top: -6px;
+    right: -9px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+  }
+  .bn-badge[hidden] {
+    display: none;
+  }
+  .bn-label {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>
+
+<script>
+  import { isCustomerLoggedIn } from '../lib/customer';
+  import { initScrollHide } from '../lib/scroll-hide';
+
+  function init() {
+    const nav = document.querySelector<HTMLElement>('[data-bottom-nav]');
+    if (!nav || nav.dataset.ready === '1') return;
+    nav.dataset.ready = '1';
+
+    // Cuenta: perfil con sesión; si no, el mismo inicio de sesión del encabezado.
+    nav.querySelector<HTMLButtonElement>('[data-bn-account]')?.addEventListener('click', async () => {
+      if (isCustomerLoggedIn()) {
+        window.location.href = '/perfil';
+        return;
+      }
+      const { openCustomerAuthModal } = await import('../lib/customer-auth-modal');
+      openCustomerAuthModal({
+        initialMode: 'login',
+        signupOrigin: window.location.pathname,
+        onSuccess: () => window.location.reload(),
+      });
+    });
+
+    // Esconder al bajar (si la tienda lo activó): junto con el encabezado.
+    if (nav.hasAttribute('data-scroll-hide')) initScrollHide();
+  }
+
+  init();
+  document.addEventListener('astro:page-load', init);
+</script>

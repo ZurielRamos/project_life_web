@@ -31,6 +31,8 @@ const nav = cfg.navItems.map((item) => ({
 const isLight = cfg.appearance === 'light' || (cfg.appearance === 'transparent' && solid);
 const isDark = cfg.appearance === 'dark';
 const hasMobileMenu = cfg.mobileMenu && (nav.length > 0 || cfg.showSearch);
+// Esconder al bajar: solo tiene sentido si el encabezado es fijo.
+const hideOnScroll = cfg.sticky && cfg.hideOnScroll;
 ---
 
 <header
@@ -49,6 +51,7 @@ const hasMobileMenu = cfg.mobileMenu && (nav.length > 0 || cfg.showSearch);
     },
   ]}
   data-header
+  data-scroll-hide={hideOnScroll ? '' : undefined}
 >
   <nav class="nav" aria-label="Principal">
     {hasMobileMenu && (
@@ -97,10 +100,11 @@ const hasMobileMenu = cfg.mobileMenu && (nav.length > 0 || cfg.showSearch);
       )}
       {cfg.showFavorites && (
       <li>
-        <a href="/favoritos" class="icon-btn" aria-label="Favoritos">
+        <a href="/favoritos" class="icon-btn fav-link" aria-label="Favoritos">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6">
             <path d="M12 21s-7.2-4.5-9.6-9C.9 9 2.3 5.5 5.5 5.1c1.9-.2 3.5.8 4.5 2.2 1-1.4 2.6-2.4 4.5-2.2 3.2.4 4.6 3.9 3.1 6.9-2.4 4.5-9.6 9-9.6 9z"></path>
           </svg>
+          <span class="fav-count" data-fav-count hidden></span>
         </a>
       </li>
       )}
@@ -216,6 +220,29 @@ const hasMobileMenu = cfg.mobileMenu && (nav.length > 0 || cfg.showSearch);
 </header>
 
 <style>
+  /* Contador de favoritos sobre el corazón (lo rellena lib/favorites-ui.ts). */
+  .fav-link {
+    position: relative;
+  }
+  .fav-count {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 17px;
+    text-align: center;
+    pointer-events: none;
+  }
+  .fav-count[hidden] {
+    display: none;
+  }
   .store-brand-logo {
     object-fit: contain;
     max-width: 100%;
@@ -236,7 +263,12 @@ const hasMobileMenu = cfg.mobileMenu && (nav.length > 0 || cfg.showSearch);
     display: flex;
     align-items: center;
     transition: background 0.35s ease, backdrop-filter 0.35s ease,
-      border-color 0.35s ease, box-shadow 0.35s ease;
+      border-color 0.35s ease, box-shadow 0.35s ease, transform 0.25s ease;
+  }
+  /* Esconder al bajar (opcional): sube fuera de la pantalla, contando la
+     franja de anuncio si la hay. Ver lib/scroll-hide.ts. */
+  .header.is-scroll-hidden {
+    transform: translateY(calc(-100% - var(--announce-h)));
   }
 
   /* Estado por defecto = ya se hizo scroll: fondo glass (oscuro translúcido +
@@ -785,6 +817,7 @@ const hasMobileMenu = cfg.mobileMenu && (nav.length > 0 || cfg.showSearch);
 </style>
 
 <script>
+  import { initScrollHide } from '../lib/scroll-hide';
   import { createAvatar } from '@dicebear/core';
   import { initials } from '@dicebear/collection';
   import {
@@ -909,6 +942,8 @@ const hasMobileMenu = cfg.mobileMenu && (nav.length > 0 || cfg.showSearch);
 
     window.addEventListener('scroll', onScroll, { passive: true });
     apply(); // estado inicial
+    // Esconder al bajar (si la tienda lo activó): junto con la barra inferior.
+    if (header.hasAttribute('data-scroll-hide')) initScrollHide();
   }
 
   // Menú móvil: panel lateral con <dialog> (foco atrapado y Escape nativos).
